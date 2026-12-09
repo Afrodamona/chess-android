@@ -12,7 +12,7 @@ jobs:
         with:
           python-version: "3.11"
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -27,9 +27,22 @@ jobs:
       - name: Install Buildozer
         run: pip install --upgrade buildozer cython virtualenv
 
-      - name: Build APK
+      - name: Build APK (first attempt, downloads the Android SDK)
+        id: first
+        continue-on-error: true
         working-directory: chess_android
         run: buildozer -v android debug
+
+      - name: Repair SDK build-tools and retry
+        if: steps.first.outcome == 'failure'
+        working-directory: chess_android
+        run: |
+          SDK="$HOME/.buildozer/android/platform/android-sdk"
+          ls "$SDK/build-tools" || true
+          for d in "$SDK"/build-tools/*; do [ -x "$d/aidl" ] || rm -rf "$d"; done
+          yes | "$SDK/tools/bin/sdkmanager" --sdk_root="$SDK" "build-tools;34.0.0" "platforms;android-33"
+          sed -i '/^\[app\]/a android.skip_update = True' buildozer.spec
+          buildozer -v android debug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
